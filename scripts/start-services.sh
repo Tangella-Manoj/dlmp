@@ -7,9 +7,24 @@ LOG_DIR="/tmp/dlmp-logs"
 PID_DIR="/tmp/dlmp-pids"
 mkdir -p "$LOG_DIR" "$PID_DIR"
 
+# ─── Secrets (from the environment or .env — never hard-coded) ──────────────
+# Only the keys below are read from .env, so cloud-only values in it (Aiven, Upstash) don't leak in.
+load_secret() {
+  local k=$1 v="${!1:-}"
+  if [ -z "$v" ] && [ -f "$BASE_DIR/.env" ]; then
+    v=$(grep -E "^${k}=" "$BASE_DIR/.env" | tail -1 | cut -d= -f2-)
+  fi
+  if [ -z "$v" ]; then
+    echo "⚠️  $k is not set: add it to .env (copy .env.example) or export it." >&2
+  fi
+  export "$k=$v"
+}
+load_secret MYSQL_PASSWORD
+load_secret JWT_SECRET
+load_secret INTERNAL_API_KEY
+
 # ─── Common env ──────────────────────────────────────────────────────────────
 export MYSQL_USER=dlmp_user
-export MYSQL_PASSWORD=dlmp_password
 export MYSQL_SSL=false
 export KAFKA_SERVERS=localhost:9092
 export KAFKA_SECURITY_PROTOCOL=PLAINTEXT
@@ -23,8 +38,6 @@ export REDIS_SSL_ENABLED=false
 export ZIPKIN_HOST=localhost
 export MAIL_HOST=localhost
 export MAIL_PORT=1025
-export JWT_SECRET=dlmp-enterprise-jwt-secret-minimum-64-bytes-for-hs512-xxxxxxxxxxxxxxxxxxx
-export INTERNAL_API_KEY=local-internal-key
 export USER_SERVICE_URL=http://localhost:8081
 
 JVM_OPTS="-Xms256m -Xmx512m -XX:+UseG1GC -Djava.security.egd=file:/dev/./urandom"

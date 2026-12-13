@@ -53,22 +53,34 @@
 - Docker & Docker Compose
 - Java 21, Maven 3.9+
 
-### 1. Start infrastructure
+### 1. Configure secrets
+No credentials are stored in this repository. Copy the template and fill in your own values
+(`.env` is gitignored — never commit it):
+```bash
+cp .env.example .env
+make gen-secrets   # prints random values for JWT_SECRET, MYSQL_ROOT_PASSWORD, MYSQL_PASSWORD, ...
+# paste them into .env (also set INTERNAL_API_KEY, e.g. `openssl rand -hex 32`)
+```
+`docker-compose.yml` and `scripts/start-services.sh` read `MYSQL_ROOT_PASSWORD`, `MYSQL_PASSWORD`,
+`JWT_SECRET`, `INTERNAL_API_KEY` and `GRAFANA_ADMIN_PASSWORD` from `.env`; compose refuses to start
+if one is missing.
+
+### 2. Start infrastructure
 ```bash
 make infra
 ```
 
-### 2. Start all services
+### 3. Start all services
 ```bash
 make up
 ```
 
-### 3. Verify health
+### 4. Verify health
 ```bash
 make status
 ```
 
-### 4. Open URLs
+### 5. Open URLs
 ```bash
 make urls
 ```
@@ -82,11 +94,11 @@ make urls
 - Swagger (Loan):   http://localhost:8082/swagger-ui.html
 - Swagger (Payment):http://localhost:8083/swagger-ui.html
 
-### 5. With Monitoring
+### 6. With Monitoring
 ```bash
 make monitoring
 # Prometheus: http://localhost:9090
-# Grafana:    http://localhost:3000 (admin / dlmp_grafana_2026)
+# Grafana:    http://localhost:3000 (user: admin, password: GRAFANA_ADMIN_PASSWORD from your .env)
 ```
 
 ---
@@ -157,14 +169,14 @@ mvn test -pl loan-service # Test single module
 
 ## ⚙️ Environment Variables
 
-All defaults target local development; production overrides everything via env vars.
+Non-secret defaults target local development; secrets (marked required) must be supplied via `.env` or the environment — see `.env.example`.
 
 | Variable | Default | Notes |
 |----------|---------|-------|
 | `JWT_SECRET` | — (required) | identical on ALL services |
-| `INTERNAL_API_KEY` | `local-internal-key` | user↔loan service auth — override in prod |
+| `INTERNAL_API_KEY` | — (required) | user↔loan service auth; set in `.env` |
 | `MYSQL_HOST` / `MYSQL_PORT` / `MYSQL_DB` | `localhost` / `3306` / per-service | Aiven values in prod |
-| `MYSQL_USER` / `MYSQL_PASSWORD` | `dlmp_user` / `dlmp_password` | |
+| `MYSQL_USER` / `MYSQL_PASSWORD` | `dlmp_user` / — (required) | set `MYSQL_PASSWORD` in `.env` |
 | `KAFKA_SERVERS` | `localhost:9092` | Aiven SASL_SSL in prod |
 | `KAFKA_SECURITY_PROTOCOL` | `PLAINTEXT` | `SASL_SSL` + `KAFKA_SASL_JAAS` + `AIVEN_CA_CERT` in prod |
 | `REDIS_HOST` / `REDIS_PASSWORD` | `localhost` / empty | Upstash + `REDIS_SSL_ENABLED=true` in prod |

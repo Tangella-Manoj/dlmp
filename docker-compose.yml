@@ -24,11 +24,11 @@ x-mysql-defaults: &mysql-defaults
   image: mysql:8.0
   <<: *service-defaults
   environment:
-    MYSQL_ROOT_PASSWORD: root_secure_2026
+    MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env}"
     MYSQL_USER: dlmp_user
-    MYSQL_PASSWORD: dlmp_password
+    MYSQL_PASSWORD: "${MYSQL_PASSWORD:?set MYSQL_PASSWORD in .env}"
   healthcheck:
-    test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-proot_secure_2026"]
+    test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD}"]
     interval: 15s
     timeout: 5s
     retries: 10
@@ -37,7 +37,7 @@ x-app-defaults: &app-defaults
   <<: *service-defaults
   environment: &app-env
     MYSQL_USER: dlmp_user
-    MYSQL_PASSWORD: dlmp_password
+    MYSQL_PASSWORD: "${MYSQL_PASSWORD:?set MYSQL_PASSWORD in .env}"
     MYSQL_HOST: mysql-users     # overridden per service
     MYSQL_PORT: 3306
     MYSQL_SSL: "false"
@@ -51,8 +51,8 @@ x-app-defaults: &app-defaults
     REDIS_PASSWORD: ""
     REDIS_SSL_ENABLED: "false"
     ZIPKIN_HOST: zipkin
-    JWT_SECRET: dlmp-enterprise-jwt-secret-minimum-64-bytes-for-hs512-xxxxxxxxxxxxxxxxxxx
-    INTERNAL_API_KEY: local-internal-key
+    JWT_SECRET: "${JWT_SECRET:?set JWT_SECRET in .env}"
+    INTERNAL_API_KEY: "${INTERNAL_API_KEY:?set INTERNAL_API_KEY in .env}"
     JAVA_OPTS: "-Xms256m -Xmx512m -XX:+UseG1GC"
   depends_on:
     kafka:
@@ -160,9 +160,9 @@ services:
     <<: *mysql-defaults
     container_name: dlmp-mysql-users
     environment:
-      MYSQL_ROOT_PASSWORD: root_secure_2026
+      MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env}"
       MYSQL_USER: dlmp_user
-      MYSQL_PASSWORD: dlmp_password
+      MYSQL_PASSWORD: "${MYSQL_PASSWORD:?set MYSQL_PASSWORD in .env}"
       MYSQL_DATABASE: dlmp_users
     ports:
       - "3306:3306"
@@ -173,9 +173,9 @@ services:
     <<: *mysql-defaults
     container_name: dlmp-mysql-loans
     environment:
-      MYSQL_ROOT_PASSWORD: root_secure_2026
+      MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env}"
       MYSQL_USER: dlmp_user
-      MYSQL_PASSWORD: dlmp_password
+      MYSQL_PASSWORD: "${MYSQL_PASSWORD:?set MYSQL_PASSWORD in .env}"
       MYSQL_DATABASE: dlmp_loans
     ports:
       - "3307:3306"
@@ -186,9 +186,9 @@ services:
     <<: *mysql-defaults
     container_name: dlmp-mysql-payments
     environment:
-      MYSQL_ROOT_PASSWORD: root_secure_2026
+      MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env}"
       MYSQL_USER: dlmp_user
-      MYSQL_PASSWORD: dlmp_password
+      MYSQL_PASSWORD: "${MYSQL_PASSWORD:?set MYSQL_PASSWORD in .env}"
       MYSQL_DATABASE: dlmp_payments
     ports:
       - "3308:3306"
@@ -199,9 +199,9 @@ services:
     <<: *mysql-defaults
     container_name: dlmp-mysql-notifications
     environment:
-      MYSQL_ROOT_PASSWORD: root_secure_2026
+      MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env}"
       MYSQL_USER: dlmp_user
-      MYSQL_PASSWORD: dlmp_password
+      MYSQL_PASSWORD: "${MYSQL_PASSWORD:?set MYSQL_PASSWORD in .env}"
       MYSQL_DATABASE: dlmp_notifications
     ports:
       - "3309:3306"
@@ -212,9 +212,9 @@ services:
     <<: *mysql-defaults
     container_name: dlmp-mysql-reports
     environment:
-      MYSQL_ROOT_PASSWORD: root_secure_2026
+      MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env}"
       MYSQL_USER: dlmp_user
-      MYSQL_PASSWORD: dlmp_password
+      MYSQL_PASSWORD: "${MYSQL_PASSWORD:?set MYSQL_PASSWORD in .env}"
       MYSQL_DATABASE: dlmp_reports
     ports:
       - "3310:3306"
@@ -392,7 +392,7 @@ services:
     ports:
       - "3000:3000"
     environment:
-      GF_SECURITY_ADMIN_PASSWORD: dlmp_grafana_2026
+      GF_SECURITY_ADMIN_PASSWORD: "${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env}"
       GF_USERS_ALLOW_SIGN_UP: "false"
     volumes:
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
