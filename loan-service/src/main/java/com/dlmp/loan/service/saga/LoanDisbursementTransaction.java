@@ -31,7 +31,7 @@ import java.time.LocalDate;
 @Slf4j
 public class LoanDisbursementTransaction {
 
-    private static final String KAFKA_LOAN_TOPIC = "dlmp.loan.events";
+    private static final String KAFKA_LOAN_TOPIC = "dlmp.loan.events"; // Redis stream key (legacy column name)
 
     private final LoanRepository loanRepository;
     private final OutboxEventRepository outboxRepository;

@@ -1,11 +1,11 @@
 # DLMP v2.0 — Distributed Loan Management Platform
 
 > **Enterprise-grade microservices architecture** for financial loan workflows.  
-> 6 independent Spring Boot 3.3 services, event-driven via Apache Kafka, with SAGA orchestration, CQRS, and Transactional Outbox pattern.
+> 6 independent Spring Boot 3.3 services, event-driven via Redis Streams, with SAGA orchestration, CQRS, and Transactional Outbox pattern.
 
 ---
 
-## 🏗️ Architecture
+## Architecture
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
@@ -16,7 +16,7 @@
   User  Loan  Pay   Notif  Report
   :8081 :8082 :8083 :8084  :8085
        │      │      │      │
-       └──────┴──────┴──────┴──────►  Apache Kafka (3 topics)
+       └──────┴──────┴──────┴──────►  Redis Streams (3 keys)
                                         dlmp.loan.events
                                         dlmp.payment.events
                                         dlmp.user.events
@@ -24,17 +24,17 @@
 
 **Design Patterns Implemented:**
 - **SAGA Orchestration** — `LoanDisbursementSaga` (5-step with compensation)
-- **Transactional Outbox** — atomic DB write + Kafka publish, relay with dead-letter
-- **CQRS** — command side (MySQL) + query side (read models via Kafka materialization)
+- **Transactional Outbox** — atomic DB write + Redis Stream publish, relay with dead-letter
+- **CQRS** — command side (MySQL/TiDB) + query side (read models via stream materialization)
 - **Idempotency Key** — Redis-backed deduplication in payment-service
 - **Optimistic Locking** — `@Version` on Loan aggregate root
 - **Circuit Breaker** — Resilience4j protecting user-service calls from loan-service
 - **Double-Entry Ledger** — every payment produces balanced DEBIT/CREDIT entries
-- **Database-per-Service** — 5 isolated MySQL databases
+- **Database-per-Service** — 5 isolated schemas (shared TiDB database in cloud)
 
 ---
 
-## 📦 Services
+## Services
 
 | Service | Port | Database | Description |
 |---------|------|----------|-------------|
@@ -47,7 +47,7 @@
 
 ---
 
-## 🚀 Quick Start
+## Quick Start
 
 ### Prerequisites
 - Docker & Docker Compose
@@ -87,7 +87,6 @@ make urls
 
 **Key endpoints:**
 - API Gateway:      http://localhost:8090
-- Kafka UI:         http://localhost:9000
 - Zipkin Tracing:   http://localhost:9411
 - MailHog UI:       http://localhost:8025
 - Swagger (User):   http://localhost:8081/swagger-ui.html
@@ -103,7 +102,7 @@ make monitoring
 
 ---
 
-## 🔐 Authentication Flow
+## Authentication Flow
 
 ```
 POST /api/v1/auth/register   → returns accessToken + refreshToken
@@ -116,7 +115,7 @@ Include `Authorization: Bearer <accessToken>` on all protected requests.
 
 ---
 
-## 💳 Loan Lifecycle
+## Loan Lifecycle
 
 ```
 DRAFT → PENDING_REVIEW → [UNDER_REVIEW] → APPROVED → ACTIVE → CLOSED
@@ -128,14 +127,14 @@ DRAFT → PENDING_REVIEW → [UNDER_REVIEW] → APPROVED → ACTIVE → CLOSED
 2. **Approve** `PUT /api/v1/loans/{id}/approve` — requires ROLE_LOAN_OFFICER / ROLE_ADMIN
 3. **Disburse** `PUT /api/v1/loans/{id}/disburse` — requires officer/admin; generates EMI schedule
 4. **Pay EMI** `POST /api/v1/payments/initiate` — with idempotency key
-5. **Auto-close** — payment events flow back via Kafka; the loan closes itself when fully repaid
+5. **Auto-close** — payment events flow back via Redis Streams; the loan closes itself when fully repaid
 
 **Notifications:** `GET /api/v1/notifications/my`, `GET /api/v1/notifications/unread-count`,
 `PUT /api/v1/notifications/{id}/read`, `PUT /api/v1/notifications/read-all`
 
 ---
 
-## 💰 Payment Idempotency
+## Payment Idempotency
 
 ```
 POST /api/v1/payments/initiate
@@ -148,26 +147,19 @@ Response includes: idempotent: true/false
 
 ---
 
-## 🧪 Tests
+## Tests
 
 ```bash
 make build-test           # Build + run all tests
 mvn test -pl loan-service # Test single module
 ```
 
-**Test Coverage:**
-
-| Module | Tests | Patterns Covered |
-|--------|-------|-----------------|
-| `common` | 4 | JWT generation, validation, tampering, refresh |
-| `user-service` | 6 | Registration, duplicate email, wrong password, lockout, active check |
-| `loan-service` | 13 | EMI formula, zero-rate, credit scoring, DTI/LTI bounds, score clamping |
-| `payment-service` | 6 | Standard payment, idempotency, penalty, not-found, balance correction |
-| **Total** | **29** | **All pass ✅** |
+Redis Stream publisher/consumer tests live in `common` and use Testcontainers when Docker is
+available, otherwise a local Redis on `localhost:6379`.
 
 ---
 
-## ⚙️ Environment Variables
+## Environment Variables
 
 Non-secret defaults target local development; secrets (marked required) must be supplied via `.env` or the environment — see `.env.example`.
 
@@ -175,36 +167,48 @@ Non-secret defaults target local development; secrets (marked required) must be 
 |----------|---------|-------|
 | `JWT_SECRET` | — (required) | identical on ALL services |
 | `INTERNAL_API_KEY` | — (required) | user↔loan service auth; set in `.env` |
-| `MYSQL_HOST` / `MYSQL_PORT` / `MYSQL_DB` | `localhost` / `3306` / per-service | Aiven values in prod |
+| `MYSQL_HOST` / `MYSQL_PORT` / `MYSQL_DB` | `localhost` / `3306` / per-service | TiDB Cloud Starter in prod (`4000`) |
 | `MYSQL_USER` / `MYSQL_PASSWORD` | `dlmp_user` / — (required) | set `MYSQL_PASSWORD` in `.env` |
-| `KAFKA_SERVERS` | `localhost:9092` | Aiven SASL_SSL in prod |
-| `KAFKA_SECURITY_PROTOCOL` | `PLAINTEXT` | `SASL_SSL` + `KAFKA_SASL_JAAS` + `AIVEN_CA_CERT` in prod |
+| `MYSQL_SSL` | `false` | **must be `true` for TiDB Cloud** (TLS required) |
 | `REDIS_HOST` / `REDIS_PASSWORD` | `localhost` / empty | Upstash + `REDIS_SSL_ENABLED=true` in prod |
+| `REDIS_SSL_ENABLED` | `false` | **must be `true` for Upstash** |
+| `STREAM_BLOCK_MS` | `120000` | optional; blocking `XREADGROUP` timeout |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | unset | bootstrap ROLE_ADMIN on startup (optional) |
 | `MAIL_ENABLED` / `MAIL_*` | `false` | SMTP email sends (optional) |
 
-**Cloud deployment (fully automated):**
+Kafka variables (`KAFKA_*`, `AIVEN_CA_CERT`) are no longer used.
+
+**Cloud deployment:**
 
 ```bash
-# one-time: paste 3 API tokens (Aiven, Upstash, Render) into .deploy-secrets
-make deploy        # fetches creds → configures Render → deploys → verifies live
+# one-time: paste TiDB connection values + Upstash/Render tokens into .deploy-secrets
+make deploy        # syncs env → deploys → verifies live
 make deploy-smoke  # re-verify the live stack any time
 ```
 
 See [docs/RENDER_DEPLOYMENT.md](docs/RENDER_DEPLOYMENT.md) for details.
 
+### Redis command budget (Upstash free: 500K commands/month)
+
+Idle consumers use blocking `XREADGROUP` with a 120 s timeout. Three consumer
+services (loan, notification, report) issue about **1.5 billed commands/minute**
+while idle, plus an `XAUTOCLAIM` sweep every 5 minutes. That is roughly
+**120K commands/month** if the Render services stay warm 24/7 — well under the
+500K cap, leaving room for cache, OTP, idempotency keys, `XADD`/`XACK`, and
+outbox publishes. `PING`/`AUTH`/`HELLO` are not billed by Upstash.
+
 ---
 
-## 🏗️ Tech Stack
+## Tech Stack
 
 | Layer | Technology |
 |-------|------------|
 | Language | Java 21 |
 | Framework | Spring Boot 3.3.2 |
-| Messaging | Apache Kafka (Confluent 7.5) |
+| Messaging | Redis Streams (Upstash) |
 | Cache | Redis 7.2 |
-| Database | MySQL 8.0 (5 isolated DBs) |
-| Migration | Flyway |
+| Database | MySQL 8.0 locally / TiDB Cloud Starter in prod |
+| Migration | Flyway (+ `flyway-database-tidb`) |
 | Gateway | Spring Cloud Gateway (reactive) |
 | Security | JWT HS512, BCrypt cost 12 |
 | Resilience | Resilience4j (CB + Retry) |

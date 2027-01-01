@@ -25,9 +25,9 @@ public class NotificationPersistenceService {
     private final SseEmitterRegistry sseRegistry;
 
     /**
-     * Idempotent per Kafka eventId: RECORD ack-mode commits the consumer offset
-     * only after this method returns, so a crash between a successful save and
-     * that commit redelivers the same message. The existence check and the
+     * Idempotent per eventId: the stream consumer ACKs only after this method
+     * returns, so a crash between a successful save and that ACK redelivers
+     * the same message. The existence check and the
      * ProcessedEvent insert happen in the same transaction as the notification
      * row, so a redelivered event is a clean no-op instead of a duplicate.
      *

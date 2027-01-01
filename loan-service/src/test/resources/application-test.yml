@@ -16,11 +16,6 @@ spring:
     redis:
       host: localhost
       port: 6379
-  kafka:
-    bootstrap-servers: localhost:9092
-    producer:
-      key-serializer: org.apache.kafka.common.serialization.StringSerializer
-      value-serializer: org.apache.kafka.common.serialization.StringSerializer
 
 dlmp:
   jwt:
@@ -29,6 +24,8 @@ dlmp:
     user-service-url: http://localhost:8081
   outbox:
     relay-delay-ms: 999999
+  streams:
+    block-ms: 1000
 
 management:
   tracing:

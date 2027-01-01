@@ -25,7 +25,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/v1/notifications")
 @RequiredArgsConstructor
-@Tag(name = "Notifications", description = "In-app notifications materialized from Kafka events")
+@Tag(name = "Notifications", description = "In-app notifications materialized from Redis Stream events")
 public class NotificationController {
 
     private final NotificationPersistenceService notificationService;

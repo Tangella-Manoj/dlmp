@@ -13,7 +13,7 @@ public class AsyncConfig {
 
     /**
      * Bounded pool for SMTP sends so a burst of events doesn't block the single
-     * Kafka consumer thread behind ~5s-timeout email deliveries — DB persistence
+     * stream consumer thread behind ~5s-timeout email deliveries — DB persistence
      * of the in-app notification (the part users actually see immediately)
      * completes on the consumer thread as before.
      */

@@ -2,15 +2,18 @@
 #  DLMP v2.0 — Render Blueprint (free tier)
 #
 #  External managed services (create these first — see docs/RENDER_DEPLOYMENT.md):
-#    • Aiven MySQL   → one database (defaultdb), all services share it with
-#                      per-service Flyway history tables
-#    • Aiven Kafka   → topics: dlmp.loan.events, dlmp.payment.events, dlmp.user.events
-#    • Upstash Redis → TLS enabled
+#    • TiDB Cloud Starter  → MySQL-compatible, TLS required. One database shared
+#                           by all services with per-service Flyway history tables.
+#    • Upstash Redis       → TLS required. Cache + Redis Streams (replaces Kafka).
 #
 #  All `sync: false` vars must be filled in the Render dashboard:
-#    MYSQL_PASSWORD, REDIS_PASSWORD, KAFKA_SASL_JAAS, AIVEN_CA_CERT,
-#    JWT_SECRET (same value on every service!), INTERNAL_API_KEY (same on
-#    user+loan), MAIL_* (optional), ADMIN_EMAIL/ADMIN_PASSWORD (optional).
+#    MYSQL_HOST, MYSQL_PORT, MYSQL_DB, MYSQL_USER, MYSQL_PASSWORD,
+#    REDIS_PASSWORD, JWT_SECRET (same value on every service!),
+#    INTERNAL_API_KEY (same on user+loan), MAIL_* (optional),
+#    ADMIN_EMAIL/ADMIN_PASSWORD (optional).
+#
+#  Stream keys (created automatically): dlmp.loan.events, dlmp.payment.events,
+#  dlmp.user.events. No Kafka variables are required.
 # ─────────────────────────────────────────────────────────────────────────────
 
 services:
@@ -24,15 +27,15 @@ services:
     healthCheckPath: /actuator/health
     envVars:
       - key: MYSQL_HOST
-        value: dlmp-db-dlmp.j.aivencloud.com
+        sync: false
       - key: MYSQL_PORT
-        value: "24351"
+        value: "4000"
       - key: MYSQL_DB
-        value: defaultdb
+        sync: false
       - key: MYSQL_SSL
         value: "true"
       - key: MYSQL_USER
-        value: avnadmin
+        sync: false
       - key: MYSQL_PASSWORD
         sync: false
       - key: REDIS_HOST
@@ -43,16 +46,6 @@ services:
         sync: false
       - key: REDIS_SSL_ENABLED
         value: "true"
-      - key: KAFKA_SERVERS
-        value: dlmp-kafka-dlmp.b.aivencloud.com:24364
-      - key: KAFKA_SECURITY_PROTOCOL
-        value: SASL_SSL
-      - key: KAFKA_SASL_MECHANISM
-        value: SCRAM-SHA-256
-      - key: KAFKA_SASL_JAAS
-        sync: false
-      - key: AIVEN_CA_CERT
-        sync: false
       - key: JWT_SECRET
         sync: false
       - key: TRACING_SAMPLING_PROBABILITY
@@ -73,15 +66,15 @@ services:
     healthCheckPath: /actuator/health
     envVars:
       - key: MYSQL_HOST
-        value: dlmp-db-dlmp.j.aivencloud.com
+        sync: false
       - key: MYSQL_PORT
-        value: "24351"
+        value: "4000"
       - key: MYSQL_DB
-        value: defaultdb
+        sync: false
       - key: MYSQL_SSL
         value: "true"
       - key: MYSQL_USER
-        value: avnadmin
+        sync: false
       - key: MYSQL_PASSWORD
         sync: false
       - key: REDIS_HOST
@@ -92,16 +85,6 @@ services:
         sync: false
       - key: REDIS_SSL_ENABLED
         value: "true"
-      - key: KAFKA_SERVERS
-        value: dlmp-kafka-dlmp.b.aivencloud.com:24364
-      - key: KAFKA_SECURITY_PROTOCOL
-        value: SASL_SSL
-      - key: KAFKA_SASL_MECHANISM
-        value: SCRAM-SHA-256
-      - key: KAFKA_SASL_JAAS
-        sync: false
-      - key: AIVEN_CA_CERT
-        sync: false
       - key: JWT_SECRET
         sync: false
       - key: TRACING_SAMPLING_PROBABILITY
@@ -120,15 +103,15 @@ services:
     healthCheckPath: /actuator/health
     envVars:
       - key: MYSQL_HOST
-        value: dlmp-db-dlmp.j.aivencloud.com
+        sync: false
       - key: MYSQL_PORT
-        value: "24351"
+        value: "4000"
       - key: MYSQL_DB
-        value: defaultdb
+        sync: false
       - key: MYSQL_SSL
         value: "true"
       - key: MYSQL_USER
-        value: avnadmin
+        sync: false
       - key: MYSQL_PASSWORD
         sync: false
       - key: REDIS_HOST
@@ -139,16 +122,6 @@ services:
         sync: false
       - key: REDIS_SSL_ENABLED
         value: "true"
-      - key: KAFKA_SERVERS
-        value: dlmp-kafka-dlmp.b.aivencloud.com:24364
-      - key: KAFKA_SECURITY_PROTOCOL
-        value: SASL_SSL
-      - key: KAFKA_SASL_MECHANISM
-        value: SCRAM-SHA-256
-      - key: KAFKA_SASL_JAAS
-        sync: false
-      - key: AIVEN_CA_CERT
-        sync: false
       - key: JWT_SECRET
         sync: false
       - key: TRACING_SAMPLING_PROBABILITY
@@ -163,27 +136,25 @@ services:
     healthCheckPath: /actuator/health
     envVars:
       - key: MYSQL_HOST
-        value: dlmp-db-dlmp.j.aivencloud.com
+        sync: false
       - key: MYSQL_PORT
-        value: "24351"
+        value: "4000"
       - key: MYSQL_DB
-        value: defaultdb
+        sync: false
       - key: MYSQL_SSL
         value: "true"
       - key: MYSQL_USER
-        value: avnadmin
+        sync: false
       - key: MYSQL_PASSWORD
         sync: false
-      - key: KAFKA_SERVERS
-        value: dlmp-kafka-dlmp.b.aivencloud.com:24364
-      - key: KAFKA_SECURITY_PROTOCOL
-        value: SASL_SSL
-      - key: KAFKA_SASL_MECHANISM
-        value: SCRAM-SHA-256
-      - key: KAFKA_SASL_JAAS
+      - key: REDIS_HOST
+        value: happy-sunbird-140234.upstash.io
+      - key: REDIS_PORT
+        value: "6379"
+      - key: REDIS_PASSWORD
         sync: false
-      - key: AIVEN_CA_CERT
-        sync: false
+      - key: REDIS_SSL_ENABLED
+        value: "true"
       - key: JWT_SECRET
         sync: false
       - key: TRACING_SAMPLING_PROBABILITY
@@ -212,15 +183,15 @@ services:
     healthCheckPath: /actuator/health
     envVars:
       - key: MYSQL_HOST
-        value: dlmp-db-dlmp.j.aivencloud.com
+        sync: false
       - key: MYSQL_PORT
-        value: "24351"
+        value: "4000"
       - key: MYSQL_DB
-        value: defaultdb
+        sync: false
       - key: MYSQL_SSL
         value: "true"
       - key: MYSQL_USER
-        value: avnadmin
+        sync: false
       - key: MYSQL_PASSWORD
         sync: false
       - key: REDIS_HOST
@@ -231,16 +202,6 @@ services:
         sync: false
       - key: REDIS_SSL_ENABLED
         value: "true"
-      - key: KAFKA_SERVERS
-        value: dlmp-kafka-dlmp.b.aivencloud.com:24364
-      - key: KAFKA_SECURITY_PROTOCOL
-        value: SASL_SSL
-      - key: KAFKA_SASL_MECHANISM
-        value: SCRAM-SHA-256
-      - key: KAFKA_SASL_JAAS
-        sync: false
-      - key: AIVEN_CA_CERT
-        sync: false
       - key: JWT_SECRET
         sync: false
       - key: TRACING_SAMPLING_PROBABILITY
@@ -264,14 +225,6 @@ services:
         value: https://dlmp-notification-service.onrender.com
       - key: REPORT_SERVICE_URL
         value: https://dlmp-report-service.onrender.com
-      - key: REDIS_HOST
-        value: happy-sunbird-140234.upstash.io
-      - key: REDIS_PORT
-        value: "6379"
-      - key: REDIS_PASSWORD
-        sync: false
-      - key: REDIS_SSL_ENABLED
-        value: "true"
       - key: JWT_SECRET
         sync: false
       - key: TRACING_SAMPLING_PROBABILITY

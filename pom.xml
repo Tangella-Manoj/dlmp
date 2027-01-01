@@ -70,6 +70,25 @@
         <version>${project.version}</version>
       </dependency>
 
+      <!-- Pin Flyway so flyway-database-tidb matches flyway-core / flyway-mysql.
+           TiDB reports a MySQL protocol version; without the TiDB module Flyway
+           10 refuses to migrate ("Unsupported Database: TiDB"). -->
+      <dependency>
+        <groupId>org.flywaydb</groupId>
+        <artifactId>flyway-core</artifactId>
+        <version>${flyway.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.flywaydb</groupId>
+        <artifactId>flyway-mysql</artifactId>
+        <version>${flyway.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.flywaydb</groupId>
+        <artifactId>flyway-database-tidb</artifactId>
+        <version>${flyway.version}</version>
+      </dependency>
+
       <!-- JWT -->
       <dependency><groupId>io.jsonwebtoken</groupId><artifactId>jjwt-api</artifactId><version>${jjwt.version}</version></dependency>
       <dependency><groupId>io.jsonwebtoken</groupId><artifactId>jjwt-impl</artifactId><version>${jjwt.version}</version><scope>runtime</scope></dependency>
