@@ -12,7 +12,7 @@ spring:
       max-request-size: 10MB
 
   datasource:
-    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DB:dlmp_loans}?useSSL=${MYSQL_SSL:false}&allowPublicKeyRetrieval=true&verifyServerCertificate=false&serverTimezone=UTC&characterEncoding=UTF-8
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DB:dlmp_loans}?useSSL=${MYSQL_SSL:false}&requireSSL=${MYSQL_SSL:false}&allowPublicKeyRetrieval=true&verifyServerCertificate=false&enabledTLSProtocols=TLSv1.2,TLSv1.3&serverTimezone=UTC&characterEncoding=UTF-8
     username: ${MYSQL_USER:dlmp_user}
     password: ${MYSQL_PASSWORD:dlmp_password}
     driver-class-name: com.mysql.cj.jdbc.Driver
@@ -52,43 +52,11 @@ spring:
       password: ${REDIS_PASSWORD:}
       ssl:
         enabled: ${REDIS_SSL_ENABLED:false}
-      timeout: 5000ms
+      timeout: 10000ms
       lettuce:
         pool:
           max-active: 5
           max-idle: 2
-
-  kafka:
-    bootstrap-servers: ${KAFKA_SERVERS:localhost:9092}
-    producer:
-      key-serializer: org.apache.kafka.common.serialization.StringSerializer
-      value-serializer: org.apache.kafka.common.serialization.StringSerializer
-      acks: all
-      retries: 3
-      properties:
-        enable.idempotence: true
-        max.in.flight.requests.per.connection: 5
-        # Fail fast instead of blocking the single-threaded outbox relay scheduler
-        # (and the Hikari connection its @Transactional holds) for the 60s Kafka
-        # client default when broker/metadata is unreachable during a cold start.
-        max.block.ms: 8000
-        request.timeout.ms: 10000
-        delivery.timeout.ms: 15000
-    consumer:
-      group-id: loan-service-group
-      auto-offset-reset: earliest
-      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
-      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
-      enable-auto-commit: false
-    listener:
-      ack-mode: RECORD
-    properties:
-      security.protocol: ${KAFKA_SECURITY_PROTOCOL:PLAINTEXT}
-      sasl.mechanism: ${KAFKA_SASL_MECHANISM:PLAIN}
-      sasl.jaas.config: ${KAFKA_SASL_JAAS:}
-      ssl.truststore.type: PEM
-      ssl.truststore.certificates: ${AIVEN_CA_CERT:}
-      ssl.endpoint.identification.algorithm: ""
 
   cloud:
     openfeign:
@@ -112,7 +80,11 @@ dlmp:
   internal:
     api-key: ${INTERNAL_API_KEY:local-internal-key}
   outbox:
-    relay-delay-ms: 5000
+    relay-delay-ms: 10000
+  streams:
+    block-ms: ${STREAM_BLOCK_MS:120000}
+    batch-size: 10
+    max-len: 10000
 
 management:
   endpoints:

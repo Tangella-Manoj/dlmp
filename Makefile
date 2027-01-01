@@ -13,8 +13,8 @@ test: ## Run all unit tests
 	mvn test --no-transfer-progress
 	@echo "✅ Tests complete"
 
-infra: ## Start dev infra (Kafka, Redis, MySQL ×5, Zipkin, MailHog)
-	docker compose up -d zookeeper kafka redis zipkin mailhog kafka-ui \
+infra: ## Start dev infra (Redis, MySQL ×5, Zipkin, MailHog)
+	docker compose up -d redis zipkin mailhog \
 	  mysql-users mysql-loans mysql-payments mysql-notifications mysql-reports
 	@echo "⏳ Waiting for services to be healthy..."
 	@sleep 30
@@ -48,12 +48,11 @@ urls: ## Print all service URLs
 	@echo "  Loan Service:   http://localhost:8082/swagger-ui.html"
 	@echo "  Payment Svc:    http://localhost:8083/swagger-ui.html"
 	@echo "  Report Svc:     http://localhost:8085/swagger-ui.html"
-	@echo "  Kafka UI:       http://localhost:9000"
 	@echo "  Zipkin:         http://localhost:9411"
 	@echo "  MailHog:        http://localhost:8025"
 	@echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 
-# ─── Cloud deploy (Render + Aiven + Upstash — fully automated) ────────────────
+# ─── Cloud deploy (Render + TiDB Cloud + Upstash — fully automated) ───────────
 deploy: ## Deploy everything to Render: fetch creds, sync env, deploy, verify
 	python3 scripts/deploy/auto_deploy.py
 

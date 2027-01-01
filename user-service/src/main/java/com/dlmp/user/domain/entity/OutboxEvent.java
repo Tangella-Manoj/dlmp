@@ -11,7 +11,7 @@ import java.time.LocalDateTime;
 /**
  * Transactional Outbox: event record written in the same DB transaction as
  * the business row (e.g. the new user). A relay job reads PENDING events and
- * publishes to Kafka out-of-band — Kafka I/O never sits in the request path.
+ * publishes to Redis Streams out-of-band — Redis I/O never sits in the request path.
  */
 @Entity
 @Table(name = "outbox_events", indexes = {

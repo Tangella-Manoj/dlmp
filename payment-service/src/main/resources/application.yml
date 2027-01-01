@@ -7,7 +7,7 @@ spring:
     name: payment-service
 
   datasource:
-    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DB:dlmp_payments}?useSSL=${MYSQL_SSL:false}&allowPublicKeyRetrieval=true&verifyServerCertificate=false&serverTimezone=UTC
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DB:dlmp_payments}?useSSL=${MYSQL_SSL:false}&requireSSL=${MYSQL_SSL:false}&allowPublicKeyRetrieval=true&verifyServerCertificate=false&enabledTLSProtocols=TLSv1.2,TLSv1.3&serverTimezone=UTC
     username: ${MYSQL_USER:dlmp_user}
     password: ${MYSQL_PASSWORD:dlmp_password}
     driver-class-name: com.mysql.cj.jdbc.Driver
@@ -38,35 +38,17 @@ spring:
       password: ${REDIS_PASSWORD:}
       ssl:
         enabled: ${REDIS_SSL_ENABLED:false}
-      timeout: 5000ms
-
-  kafka:
-    bootstrap-servers: ${KAFKA_SERVERS:localhost:9092}
-    producer:
-      key-serializer: org.apache.kafka.common.serialization.StringSerializer
-      value-serializer: org.apache.kafka.common.serialization.StringSerializer
-      acks: all
-      properties:
-        enable.idempotence: true
-        # Fail fast instead of blocking the single-threaded outbox relay scheduler
-        # (and the Hikari connection its @Transactional holds) for the 60s Kafka
-        # client default when broker/metadata is unreachable during a cold start.
-        max.block.ms: 8000
-        request.timeout.ms: 10000
-        delivery.timeout.ms: 15000
-    properties:
-      security.protocol: ${KAFKA_SECURITY_PROTOCOL:PLAINTEXT}
-      sasl.mechanism: ${KAFKA_SASL_MECHANISM:PLAIN}
-      sasl.jaas.config: ${KAFKA_SASL_JAAS:}
-      ssl.truststore.type: PEM
-      ssl.truststore.certificates: ${AIVEN_CA_CERT:}
-      ssl.endpoint.identification.algorithm: ""
+      timeout: 10000ms
 
 dlmp:
   jwt:
     secret: ${JWT_SECRET}
   outbox:
-    relay-delay-ms: 5000
+    relay-delay-ms: 10000
+  streams:
+    block-ms: ${STREAM_BLOCK_MS:120000}
+    batch-size: 10
+    max-len: 10000
 
 management:
   endpoints:

@@ -10,7 +10,7 @@ import java.time.LocalDateTime;
 
 /**
  * Transactional Outbox: event record written in same DB transaction as business data.
- * A relay job reads PENDING events and publishes to Kafka (at-least-once).
+ * A relay job reads PENDING events and publishes to Redis Streams (at-least-once).
  */
 @Entity
 @Table(name = "outbox_events", indexes = {

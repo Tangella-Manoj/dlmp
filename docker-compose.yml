@@ -11,8 +11,6 @@ volumes:
   mysql-notifications-data:
   mysql-reports-data:
   redis-data:
-  kafka-data:
-  zookeeper-data:
 
 # ─── Common defaults ───────────────────────────────────────────────────────────
 x-service-defaults: &service-defaults
@@ -41,11 +39,6 @@ x-app-defaults: &app-defaults
     MYSQL_HOST: mysql-users     # overridden per service
     MYSQL_PORT: 3306
     MYSQL_SSL: "false"
-    KAFKA_SERVERS: kafka:29092
-    KAFKA_SECURITY_PROTOCOL: PLAINTEXT
-    KAFKA_SASL_MECHANISM: PLAIN
-    KAFKA_SASL_JAAS: ""
-    AIVEN_CA_CERT: ""
     REDIS_HOST: redis
     REDIS_PORT: 6379
     REDIS_PASSWORD: ""
@@ -55,74 +48,11 @@ x-app-defaults: &app-defaults
     INTERNAL_API_KEY: "${INTERNAL_API_KEY:?set INTERNAL_API_KEY in .env}"
     JAVA_OPTS: "-Xms256m -Xmx512m -XX:+UseG1GC"
   depends_on:
-    kafka:
-      condition: service_healthy
     redis:
       condition: service_healthy
 
 services:
   # ─── Infrastructure ──────────────────────────────────────────────────────────
-
-  zookeeper:
-    image: confluentinc/cp-zookeeper:7.5.0
-    <<: *service-defaults
-    container_name: dlmp-zookeeper
-    environment:
-      ZOOKEEPER_CLIENT_PORT: 2181
-      ZOOKEEPER_TICK_TIME: 2000
-    volumes:
-      - zookeeper-data:/var/lib/zookeeper/data
-    healthcheck:
-      test: ["CMD", "nc", "-z", "localhost", "2181"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-
-  kafka:
-    image: confluentinc/cp-kafka:7.5.0
-    <<: *service-defaults
-    container_name: dlmp-kafka
-    depends_on:
-      zookeeper:
-        condition: service_healthy
-    ports:
-      - "9092:9092"   # host:container — EXTERNAL listener for local dev tools
-    environment:
-      KAFKA_BROKER_ID: 1
-      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
-      # PLAINTEXT = internal Docker network (port 29092)
-      # EXTERNAL  = host machine access (port 9092 mapped through Docker)
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT
-      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:29092,EXTERNAL://0.0.0.0:9092
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,EXTERNAL://localhost:9092
-      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
-      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
-      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
-      KAFKA_NUM_PARTITIONS: 3
-      KAFKA_DEFAULT_REPLICATION_FACTOR: 1
-      KAFKA_LOG_RETENTION_HOURS: 168
-      KAFKA_JMX_PORT: 9999
-    volumes:
-      - kafka-data:/var/lib/kafka/data
-    healthcheck:
-      test: ["CMD", "kafka-broker-api-versions", "--bootstrap-server", "localhost:9092"]
-      interval: 20s
-      timeout: 10s
-      retries: 15
-      start_period: 30s
-
-  kafka-ui:
-    image: provectuslabs/kafka-ui:latest
-    container_name: dlmp-kafka-ui
-    <<: *service-defaults
-    depends_on:
-      kafka:
-        condition: service_healthy
-    ports:
-      - "9000:8080"
-    environment:
-      KAFKA_CLUSTERS_0_NAME: dlmp-cluster
-      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
 
   redis:
     image: redis:7.2-alpine
@@ -271,8 +201,6 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-      kafka:
-        condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:8081/actuator/health || exit 1"]
       interval: 30s
@@ -340,6 +268,8 @@ services:
       MAIL_PORT: 1025
     depends_on:
       mysql-notifications:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:8084/actuator/health || exit 1"]

@@ -8,19 +8,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Isolated bean whose sole job is updating outbox row status after a
- * Kafka send callback.
- *
- * WHY a separate bean?
- * The Kafka producer's whenComplete callback runs on an IO thread, not a
- * Spring-managed thread. If handleSuccess/handleFailure lived on
- * OutboxRelayService itself, calling them from the callback would be a
- * self-invocation (this.handleX) which bypasses Spring's AOP proxy —
- * the @Transactional annotation would be silently ignored and every
- * status update would run without a transaction.
- *
- * By injecting this bean into OutboxRelayService and calling through
- * the injected reference, the Spring proxy IS applied and each status
- * update gets its own transaction.
+ * Redis Stream publish. Kept separate so each status update runs in its
+ * own transaction.
  */
 @Service
 @RequiredArgsConstructor

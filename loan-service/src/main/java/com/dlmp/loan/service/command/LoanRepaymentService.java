@@ -28,7 +28,7 @@ import java.util.List;
  * changed loan state at all.
  *
  * Idempotent via processed_events (insert in same transaction — a redelivered
- * event is a no-op). Kafka delivery is at-least-once.
+ * event is a no-op). Stream delivery is at-least-once.
  */
 @Service
 @RequiredArgsConstructor

@@ -2,55 +2,70 @@ package com.dlmp.report.consumer;
 
 import com.dlmp.common.event.LoanEvent;
 import com.dlmp.common.event.PaymentEvent;
+import com.dlmp.common.stream.DlmpStreams;
+import com.dlmp.common.stream.StreamEventHandler;
 import com.dlmp.report.domain.entity.LoanStatSnapshot;
+import com.dlmp.report.domain.entity.ProcessedEvent;
 import com.dlmp.report.repository.LoanStatSnapshotRepository;
+import com.dlmp.report.repository.ProcessedEventRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.kafka.annotation.KafkaListener;
-import org.springframework.kafka.support.KafkaHeaders;
-import org.springframework.messaging.handler.annotation.Header;
-import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.ZoneId;
+import java.util.List;
 
 /**
- * CQRS Read-Side Materializer — builds LoanStatSnapshot from Kafka events.
+ * CQRS Read-Side Materializer — builds LoanStatSnapshot from stream events.
  * Never queries operational databases — data comes exclusively from events.
  */
 @Component
 @RequiredArgsConstructor
 @Slf4j
-public class ReportEventConsumer {
+public class ReportEventConsumer implements StreamEventHandler {
 
     private final LoanStatSnapshotRepository snapshotRepo;
+    private final ProcessedEventRepository processedEventRepository;
     private final ObjectMapper objectMapper;
 
-    @KafkaListener(topics = {"dlmp.loan.events", "dlmp.payment.events"}, groupId = "report-service-group")
+    @Override
+    public String group() {
+        return "report-service-group";
+    }
+
+    @Override
+    public List<String> streams() {
+        return List.of(DlmpStreams.LOAN_EVENTS, DlmpStreams.PAYMENT_EVENTS);
+    }
+
+    @Override
     @Transactional
-    public void materialize(@Payload String payload,
-                            @Header(KafkaHeaders.RECEIVED_TOPIC) String topic,
-                            @Header(KafkaHeaders.OFFSET) long offset) {
-        try {
-            if (topic.contains("loan")) {
-                LoanEvent event = objectMapper.readValue(payload, LoanEvent.class);
-                materializeLoan(event);
-            } else if (topic.contains("payment")) {
-                PaymentEvent event = objectMapper.readValue(payload, PaymentEvent.class);
-                materializePayment(event);
-            }
-        } catch (Exception e) {
-            log.error("[REPORT] Materialize failed topic={} offset={}: {}", topic, offset, e.getMessage());
-            // Re-throw so the per-listener DefaultErrorHandler retries this record
-            // before giving up — a transient DB blip must not permanently skip the
-            // offset and leave a snapshot stale forever.
-            throw new RuntimeException("report materialization failed", e);
+    public void onEvent(String stream, String recordId, String payload) throws Exception {
+        if (stream.contains("loan")) {
+            materializeLoan(objectMapper.readValue(payload, LoanEvent.class));
+        } else if (stream.contains("payment")) {
+            materializePayment(objectMapper.readValue(payload, PaymentEvent.class));
         }
     }
 
+    private boolean markProcessedIfNew(String eventId) {
+        if (eventId == null || eventId.isBlank()) {
+            return true;
+        }
+        if (processedEventRepository.existsById(eventId)) {
+            log.debug("[REPORT] Event {} already processed — skipping", eventId);
+            return false;
+        }
+        processedEventRepository.save(new ProcessedEvent(eventId));
+        return true;
+    }
+
     private void materializeLoan(LoanEvent e) {
+        if (!markProcessedIfNew(e.getEventId())) {
+            return;
+        }
         LoanStatSnapshot snap = snapshotRepo.findByLoanId(e.getLoanId())
                 .orElse(LoanStatSnapshot.builder()
                         .loanId(e.getLoanId())
@@ -78,6 +93,7 @@ public class ReportEventConsumer {
                 if (e.getOccurredAt() != null)
                     snap.setDisbursementDate(e.getOccurredAt().atZone(ZoneId.systemDefault()).toLocalDate());
             }
+            case "LOAN_CLOSED" -> snap.setCurrentStatus("CLOSED");
         }
 
         snap.setLastEventType(e.getEventType());
@@ -89,6 +105,9 @@ public class ReportEventConsumer {
 
     private void materializePayment(PaymentEvent e) {
         if (e.getLoanId() == null) return;
+        if (!markProcessedIfNew(e.getEventId())) {
+            return;
+        }
         snapshotRepo.findByLoanId(e.getLoanId()).ifPresent(snap -> {
             if (e.getAmount() != null) {
                 snap.setTotalPaidAmount(snap.getTotalPaidAmount() == null

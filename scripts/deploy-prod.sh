@@ -68,13 +68,13 @@ echo "✅ Images built"
 # ─── 5. Pull infrastructure images ───────────────────────────────────────────
 echo ""
 echo "▶ Pulling latest infra images..."
-docker compose -f $COMPOSE_FILE pull kafka redis prometheus grafana nginx certbot
+docker compose -f $COMPOSE_FILE pull redis prometheus grafana nginx certbot
 echo "✅ Images pulled"
 
 # ─── 6. Start infrastructure first ───────────────────────────────────────────
 echo ""
 echo "▶ Starting infrastructure..."
-docker compose -f $COMPOSE_FILE up -d kafka redis \
+docker compose -f $COMPOSE_FILE up -d redis \
   mysql-users mysql-loans mysql-payments mysql-notifications mysql-reports
 echo "  ⏳ Waiting 45s for databases to initialize..."
 sleep 45

@@ -3,7 +3,7 @@
 DLMP — fully automated Render deployment.
 
 One command does everything:
-  • Aiven API   → fetch MySQL creds, Kafka SASL creds + CA cert, create topics
+  • TiDB Cloud  → MySQL_* credentials from .deploy-secrets (TLS required)
   • Upstash API → fetch (or create) the Redis database + credentials
   • generates JWT_SECRET / INTERNAL_API_KEY / ADMIN_PASSWORD (persisted locally)
   • Render API  → create-or-find all six services, sync every env var,
@@ -35,8 +35,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 SECRETS_FILE = ROOT / ".deploy-secrets"
-
-TOPICS = ["dlmp.loan.events", "dlmp.payment.events", "dlmp.user.events"]
 
 RENDER_SERVICES = {
     "dlmp-user-service":         {"dockerfile": "user-service/Dockerfile"},
@@ -119,183 +117,21 @@ def save_secret(cfg: dict, key: str, value: str) -> None:
 
 # ─── providers ────────────────────────────────────────────────────────────────
 
-class Aiven:
-    BASE = "https://api.aiven.io/v1"
-
-    def __init__(self, token, project=None):
-        self.auth = f"aivenv1 {token}"
-        self.project = project
-
-    def connect(self):
-        code, body = http("GET", f"{self.BASE}/project", token=self.auth)
-        if code == 401:
-            die("Aiven token rejected (401). Create one at https://console.aiven.io → User settings → Tokens")
-        projects = [p["project_name"] for p in body.get("projects", [])]
-        if not projects:
-            die("No Aiven projects found on this account.")
-        if not self.project:
-            self.project = projects[0]
-            if len(projects) > 1:
-                print(f"{WARN} Multiple Aiven projects {projects}; using '{self.project}'. "
-                      f"Set AIVEN_PROJECT in .deploy-secrets to override.")
-        print(f"{OK} Aiven authenticated (project: {self.project})")
-
-    def services(self):
-        _, body = http("GET", f"{self.BASE}/project/{self.project}/service", token=self.auth)
-        return body.get("services", [])
-
-    def power_on(self, service_name: str) -> None:
-        """Power on a service that is in POWEROFF state via the Aiven REST API."""
-        print(f"{INFO} Powering on Aiven service '{service_name}' (was POWEROFF) …")
-        code, body = http(
-            "PUT",
-            f"{self.BASE}/project/{self.project}/service/{service_name}",
-            token=self.auth,
-            body={"powered": True},
-            ok_codes=(200, 201, 202),
-        )
-        if code not in (200, 201, 202):
-            die(f"Could not power on '{service_name}' via Aiven API (HTTP {code}): {body}\n"
-                f"   → Go to https://console.aiven.io and power it on manually.")
-        print(f"{OK} Power-on request accepted for '{service_name}'")
-
-    def allow_all_ips(self, service_name: str) -> None:
-        """Open the Aiven service to all IPs (0.0.0.0/0).
-        Required so Render (dynamic IPs) can connect. Safe for portfolio use."""
-        url = f"{self.BASE}/project/{self.project}/service/{service_name}"
-        # Try PATCH first (partial update), then PUT with both formats
-        for method, body in (
-            ("PATCH", {"ip_filter": [{"network": "0.0.0.0/0", "description": "Render"}]}),
-            ("PUT",   {"ip_filter": [{"network": "0.0.0.0/0", "description": "Render"}]}),
-            ("PUT",   {"ip_filter": ["0.0.0.0/0"]}),
-        ):
-            code, resp = http(method, url, token=self.auth, body=body,
-                              ok_codes=(200, 201, 202, 400, 405))
-            if code in (200, 201, 202):
-                print(f"{OK} Aiven '{service_name}' IP allowlist opened to 0.0.0.0/0")
-                return
-        print(f"{WARN} Could not open IP allowlist automatically (all methods returned error). "
-              f"Fix manually: Aiven → dlmp-db → Service settings → Allowed IP ranges → add 0.0.0.0/0")
-
-    def find(self, service_type: str):
-        matches = [s for s in self.services() if s.get("service_type") == service_type]
-        if not matches:
-            die(f"No Aiven {service_type} service found in project '{self.project}'. "
-                f"Create one (free plan) in the Aiven console first.")
-        svc = matches[0]
-        state = svc.get("state", "")
-        if state == "POWEROFF":
-            self.power_on(svc["service_name"])
-        if state != "RUNNING":
-            print(f"{WARN} Aiven {service_type} '{svc['service_name']}' state={state} — waiting up to 10 min …")
-            for i in range(60):  # 60 × 10 s = 10 min
-                time.sleep(10)
-                svc = [s for s in self.services() if s["service_name"] == svc["service_name"]][0]
-                state = svc.get("state", "")
-                if state == "RUNNING":
-                    print(f"{OK} Aiven {service_type} is RUNNING  ({(i + 1) * 10}s)")
-                    break
-                if (i + 1) % 6 == 0:
-                    print(f"   … still {state} ({(i + 1) * 10}s elapsed)")
-            else:
-                die(f"Aiven {service_type} '{svc['service_name']}' never reached RUNNING state after 10 min.\n"
-                    f"   Current state: {state}. Check the Aiven console.")
-        return svc
-
-    def mysql_creds(self) -> dict:
-        svc = self.find("mysql")
-        name = svc["service_name"]
-        # Open IP allowlist so Render's dynamic IPs are allowed to connect
-        self.allow_all_ips(name)
-        p = svc.get("service_uri_params", {})
-        password = p.get("password") or next(
-            (u["password"] for u in svc.get("users", []) if u.get("username") == p.get("user", "avnadmin")), None)
-        
-        # Aiven API might redact the password for security
-        if not password or password == "<redacted>":
-            password = os.environ.get("MYSQL_PASSWORD")
-            if not password:
-                die(f"Aiven API redacted the MySQL password. "
-                    f"Please add MYSQL_PASSWORD=your_actual_password to your .deploy-secrets file.")
-                
-        if not (p.get("host") and p.get("port")):
-            die("Could not extract MySQL host/port from Aiven service response.")
-            
-        creds = {"host": p["host"], "port": p["port"], "db": p.get("dbname", "defaultdb"),
-                 "user": p.get("user", "avnadmin"), "password": password}
-        print(f"{OK} Aiven MySQL: {creds['host']}:{creds['port']}/{creds['db']}")
-        return creds
-
-    def kafka_creds(self) -> dict:
-        svc = self.find("kafka")
-        name = svc["service_name"]
-        p = svc.get("service_uri_params", {})
-        password = p.get("password") or next(
-            (u["password"] for u in svc.get("users", []) if u.get("username") == p.get("user", "avnadmin")), None)
-            
-        if not password or password == "<redacted>":
-            password = os.environ.get("KAFKA_PASSWORD")
-            if not password:
-                die(f"Aiven API redacted the Kafka password. "
-                    f"Please add KAFKA_PASSWORD=your_actual_password to your .deploy-secrets file.")
-
-        def sasl_component(s):
-            return next((c for c in s.get("components", [])
-                         if c.get("component") == "kafka" and c.get("kafka_authentication_method") == "sasl"), None)
-
-        comp = sasl_component(svc)
-        if not comp:
-            print(f"{INFO} Enabling SASL authentication on Kafka '{name}' …")
-            http("PUT", f"{self.BASE}/project/{self.project}/service/{name}", token=self.auth,
-                 body={"user_config": {"kafka_authentication_methods": {"sasl": True}}})
-            for _ in range(24):
-                time.sleep(10)
-                svc = self.find("kafka")
-                comp = sasl_component(svc)
-                if comp:
-                    break
-            else:
-                die("SASL endpoint never appeared on the Aiven Kafka service.")
-
-        user = next((u for u in svc.get("users", []) if u.get("username") == "avnadmin"),
-                    (svc.get("users") or [None])[0])
-        if not user:
-            die("Could not extract Kafka SASL credentials from Aiven.")
-        username = user["username"]
-
-        # topics
-        _, body = http("GET", f"{self.BASE}/project/{self.project}/service/{name}/topic", token=self.auth)
-        existing = {t["topic_name"] for t in body.get("topics", [])}
-        for topic in TOPICS:
-            if topic in existing:
-                continue
-            created = False
-            for repl in (2, 3):
-                code, resp = http("POST", f"{self.BASE}/project/{self.project}/service/{name}/topic",
-                                  token=self.auth,
-                                  body={"topic_name": topic, "partitions": 1, "replication": repl},
-                                  ok_codes=(200, 201))
-                if code in (200, 201):
-                    created = True
-                    break
-            if created:
-                print(f"{OK} Created Kafka topic {topic}")
-            else:
-                die(f"Could not create Kafka topic {topic}: {resp}")
-
-        _, ca = http("GET", f"{self.BASE}/project/{self.project}/kms/ca", token=self.auth)
-        cert = ca.get("certificate")
-        if not cert:
-            die("Could not fetch Aiven CA certificate.")
-
-        # Use the already-resolved `password` (with its os.environ fallback for
-        # Aiven's masked "<redacted>" API response) — not user["password"], which
-        # is the same masked value straight from the API and would silently
-        # discard the fallback, shipping a broken "<redacted>" credential.
-        creds = {"servers": f"{comp['host']}:{comp['port']}",
-                 "user": username, "password": password, "ca": cert}
-        print(f"{OK} Aiven Kafka: {creds['servers']} (SASL), topics ready")
-        return creds
+def tidb_creds(cfg: dict) -> dict:
+    required = ("MYSQL_HOST", "MYSQL_USER", "MYSQL_PASSWORD", "MYSQL_DB")
+    missing = [k for k in required if not cfg.get(k)]
+    if missing:
+        die("TiDB Cloud credentials missing in .deploy-secrets: " + ", ".join(missing)
+            + "\n   Copy host/port/user/password/database from TiDB Cloud → Connect.")
+    creds = {
+        "host": cfg["MYSQL_HOST"],
+        "port": cfg.get("MYSQL_PORT", "4000"),
+        "db": cfg["MYSQL_DB"],
+        "user": cfg["MYSQL_USER"],
+        "password": cfg["MYSQL_PASSWORD"],
+    }
+    print(f"{OK} TiDB Cloud: {creds['host']}:{creds['port']}/{creds['db']} (TLS)")
+    return creds
 
 
 class Upstash:
@@ -423,7 +259,8 @@ class Render:
 # ─── pipeline ─────────────────────────────────────────────────────────────────
 
 def preflight(cfg: dict) -> list:
-    missing = [k for k in ("AIVEN_TOKEN", "UPSTASH_EMAIL", "UPSTASH_API_KEY", "RENDER_API_KEY")
+    missing = [k for k in ("MYSQL_HOST", "MYSQL_USER", "MYSQL_PASSWORD", "MYSQL_DB",
+                           "UPSTASH_EMAIL", "UPSTASH_API_KEY", "RENDER_API_KEY")
                if not cfg.get(k)]
     if missing:
         print(f"""
@@ -431,9 +268,8 @@ def preflight(cfg: dict) -> list:
 
 One-time setup (≈2 minutes, all logged in with tangellamanoj9@gmail.com):
 
-  1. AIVEN_TOKEN      https://console.aiven.io/profile/tokens        → Generate token
+  1. MYSQL_*          TiDB Cloud Starter → Connect (host, user, password, database)
   2. UPSTASH_API_KEY  https://console.upstash.com/account/api        → Create API key
-                      (UPSTASH_EMAIL is just tangellamanoj9@gmail.com)
   3. RENDER_API_KEY   https://dashboard.render.com/settings#api-keys → Create API key
 
 Then:   cp .deploy-secrets.example .deploy-secrets   (already done if file exists)
@@ -460,16 +296,12 @@ def ensure_generated_secrets(cfg: dict):
         print(f"{OK} Generated ADMIN_PASSWORD (see .deploy-secrets)")
 
 
-def build_env_maps(cfg, mysql, kafka, redis, urls) -> dict:
-    jaas = ('org.apache.kafka.common.security.scram.ScramLoginModule required '
-            f'username="{kafka["user"]}" password="{kafka["password"]}";')
+def build_env_maps(cfg, mysql, redis, urls) -> dict:
     common = {
         "MYSQL_HOST": mysql["host"], "MYSQL_PORT": str(mysql["port"]),
         "MYSQL_DB": mysql["db"], "MYSQL_SSL": "true",
         "MYSQL_USER": mysql["user"], "MYSQL_PASSWORD": mysql["password"],
-        "KAFKA_SERVERS": kafka["servers"], "KAFKA_SECURITY_PROTOCOL": "SASL_SSL",
-        "KAFKA_SASL_MECHANISM": "SCRAM-SHA-256", "KAFKA_SASL_JAAS": jaas,
-        "AIVEN_CA_CERT": kafka["ca"], "JWT_SECRET": cfg["JWT_SECRET"],
+        "JWT_SECRET": cfg["JWT_SECRET"],
         # No Zipkin collector exists in this environment — exporting spans just
         # burns CPU on retries against an unreachable localhost:9411 and spams
         # logs. Sampling stays at the app default (0.1) for local dev via
@@ -498,10 +330,9 @@ def build_env_maps(cfg, mysql, kafka, redis, urls) -> dict:
                               "INTERNAL_API_KEY": cfg["INTERNAL_API_KEY"],
                               "USER_SERVICE_URL": urls["dlmp-user-service"]},
         "dlmp-payment-service": {**common, **redis_env},
-        "dlmp-notification-service": {**common, **mail_env},
+        "dlmp-notification-service": {**common, **redis_env, **mail_env},
         "dlmp-report-service": {**common, **redis_env},
-        "dlmp-gateway": {**redis_env,
-                         "JWT_SECRET": cfg["JWT_SECRET"],
+        "dlmp-gateway": {"JWT_SECRET": cfg["JWT_SECRET"],
                          "TRACING_SAMPLING_PROBABILITY": "0",
                          "USER_SERVICE_URL": urls["dlmp-user-service"],
                          "LOAN_SERVICE_URL": urls["dlmp-loan-service"],
@@ -603,7 +434,7 @@ def main():
     preflight(cfg)
     if args.check:
         # verify connectivity too
-        Aiven(cfg["AIVEN_TOKEN"], cfg.get("AIVEN_PROJECT")).connect()
+        tidb_creds(cfg)
         Upstash(cfg["UPSTASH_EMAIL"], cfg["UPSTASH_API_KEY"]).redis_creds()
         r = Render(cfg["RENDER_API_KEY"], cfg.get("GITHUB_REPO", "https://github.com/Tangella-Manoj/dlmp"))
         r.connect()
@@ -628,13 +459,10 @@ def main():
         smoke_test(urls["dlmp-gateway"], cfg)
         return
 
-    aiven = Aiven(cfg["AIVEN_TOKEN"], cfg.get("AIVEN_PROJECT"))
-    aiven.connect()
-    mysql = aiven.mysql_creds()
-    kafka = aiven.kafka_creds()
+    mysql = tidb_creds(cfg)
     redis = Upstash(cfg["UPSTASH_EMAIL"], cfg["UPSTASH_API_KEY"]).redis_creds()
 
-    env_maps = build_env_maps(cfg, mysql, kafka, redis, urls)
+    env_maps = build_env_maps(cfg, mysql, redis, urls)
     for name, env in env_maps.items():
         render.set_env(services[name]["id"], env)
         print(f"{OK} Synced {len(env)} env vars → {name}")

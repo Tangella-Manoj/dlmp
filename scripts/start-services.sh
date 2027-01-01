@@ -8,7 +8,7 @@ PID_DIR="/tmp/dlmp-pids"
 mkdir -p "$LOG_DIR" "$PID_DIR"
 
 # ─── Secrets (from the environment or .env — never hard-coded) ──────────────
-# Only the keys below are read from .env, so cloud-only values in it (Aiven, Upstash) don't leak in.
+# Only the keys below are read from .env, so cloud-only values in it (TiDB, Upstash) don't leak in.
 load_secret() {
   local k=$1 v="${!1:-}"
   if [ -z "$v" ] && [ -f "$BASE_DIR/.env" ]; then
@@ -26,11 +26,6 @@ load_secret INTERNAL_API_KEY
 # ─── Common env ──────────────────────────────────────────────────────────────
 export MYSQL_USER=dlmp_user
 export MYSQL_SSL=false
-export KAFKA_SERVERS=localhost:9092
-export KAFKA_SECURITY_PROTOCOL=PLAINTEXT
-export KAFKA_SASL_MECHANISM=PLAIN
-export KAFKA_SASL_JAAS=""
-export AIVEN_CA_CERT=""
 export REDIS_HOST=localhost
 export REDIS_PORT=6379
 export REDIS_PASSWORD=""

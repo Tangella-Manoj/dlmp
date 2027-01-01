@@ -12,7 +12,7 @@ import org.hibernate.annotations.CreationTimestamp;
 import java.time.LocalDateTime;
 
 /**
- * Dedupe ledger for Kafka consumption — insert the event id in the same
+ * Dedupe ledger for stream consumption — insert the event id in the same
  * transaction as the notification row so redelivered events are no-ops.
  */
 @Entity

@@ -3,79 +3,61 @@ package com.dlmp.notification.consumer;
 import com.dlmp.common.event.LoanEvent;
 import com.dlmp.common.event.PaymentEvent;
 import com.dlmp.common.event.UserEvent;
+import com.dlmp.common.stream.DlmpStreams;
+import com.dlmp.common.stream.StreamEventHandler;
 import com.dlmp.notification.service.EmailService;
 import com.dlmp.notification.service.NotificationPersistenceService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.kafka.annotation.KafkaListener;
-import org.springframework.kafka.support.KafkaHeaders;
-import org.springframework.messaging.handler.annotation.Header;
-import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
+
 /**
- * Event-Driven Notification Consumer.
- * ZERO coupling to other services — only reads from Kafka.
- * If this service is down, events queue in Kafka and process on restart.
+ * Event-driven notification consumer. Reads Redis Streams only — no coupling
+ * to other services. If this process is down, events stay in the stream and
+ * are consumed after restart (consumer group + pending list).
  */
 @Component
 @RequiredArgsConstructor
 @Slf4j
-public class DlmpEventConsumer {
+public class DlmpEventConsumer implements StreamEventHandler {
 
     private final EmailService emailService;
     private final NotificationPersistenceService persistenceService;
     private final ObjectMapper objectMapper;
 
-    @KafkaListener(topics = "dlmp.loan.events", groupId = "notification-service-group")
-    public void onLoanEvent(@Payload String payload,
-                            @Header(KafkaHeaders.RECEIVED_TOPIC) String topic,
-                            @Header(KafkaHeaders.OFFSET) long offset) {
-        log.info("[KAFKA] loan event offset={}", offset);
-        try {
-            LoanEvent event = objectMapper.readValue(payload, LoanEvent.class);
-            handleLoan(event);
-        } catch (Exception e) {
-            log.error("[KAFKA] Failed loan event at offset={}: {}", offset, e.getMessage());
-            // re-throw so the DefaultErrorHandler retries with backoff, then skips
-            throw new RuntimeException(e);
+    @Override
+    public String group() {
+        return "notification-service-group";
+    }
+
+    @Override
+    public List<String> streams() {
+        return List.of(DlmpStreams.LOAN_EVENTS, DlmpStreams.PAYMENT_EVENTS, DlmpStreams.USER_EVENTS);
+    }
+
+    @Override
+    public void onEvent(String stream, String recordId, String payload) throws Exception {
+        if (stream.contains("loan")) {
+            handleLoan(objectMapper.readValue(payload, LoanEvent.class));
+        } else if (stream.contains("payment")) {
+            handlePayment(objectMapper.readValue(payload, PaymentEvent.class));
+        } else if (stream.contains("user")) {
+            handleUser(objectMapper.readValue(payload, UserEvent.class));
         }
     }
 
-    @KafkaListener(topics = "dlmp.payment.events", groupId = "notification-service-group")
-    public void onPaymentEvent(@Payload String payload,
-                               @Header(KafkaHeaders.OFFSET) long offset) {
-        try {
-            PaymentEvent event = objectMapper.readValue(payload, PaymentEvent.class);
-            handlePayment(event);
-        } catch (Exception e) {
-            log.error("[KAFKA] Failed payment event at offset={}: {}", offset, e.getMessage());
-            throw new RuntimeException(e);
-        }
-    }
-
-    @KafkaListener(topics = "dlmp.user.events", groupId = "notification-service-group")
-    public void onUserEvent(@Payload String payload) {
-        try {
-            UserEvent event = objectMapper.readValue(payload, UserEvent.class);
-            if ("USER_REGISTERED".equals(event.getEventType())) {
-                boolean isNew = persistenceService.save(event.getEventId(), event.getUserId(), "Welcome to DLMP! 🎉",
-                        "Your account has been created. You can now apply for loans and track repayments.", "SYSTEM");
-                if (isNew) emailService.sendWelcomeEmail(event.getEmail(), event.getFirstName());
-            } else if ("OTP_REQUESTED".equals(event.getEventType())) {
-                // No notification row — a one-time code has no business
-                // lingering in the user's notification history.
-                if (persistenceService.markProcessedIfNew(event.getEventId())) {
-                    emailService.sendOtpEmail(event.getEmail(), event.getFirstName(), event.getOtpCode(), event.getOtpPurpose());
-                }
+    private void handleUser(UserEvent event) {
+        if ("USER_REGISTERED".equals(event.getEventType())) {
+            boolean isNew = persistenceService.save(event.getEventId(), event.getUserId(), "Welcome to DLMP! 🎉",
+                    "Your account has been created. You can now apply for loans and track repayments.", "SYSTEM");
+            if (isNew) emailService.sendWelcomeEmail(event.getEmail(), event.getFirstName());
+        } else if ("OTP_REQUESTED".equals(event.getEventType())) {
+            if (persistenceService.markProcessedIfNew(event.getEventId())) {
+                emailService.sendOtpEmail(event.getEmail(), event.getFirstName(), event.getOtpCode(), event.getOtpPurpose());
             }
-        } catch (Exception e) {
-            log.error("[KAFKA] Failed user event: {}", e.getMessage());
-            // Re-throw for consistency with onLoanEvent/onPaymentEvent so the
-            // configured DefaultErrorHandler retries before giving up, instead of
-            // silently losing the welcome notification/email on a transient error.
-            throw new RuntimeException(e);
         }
     }
 

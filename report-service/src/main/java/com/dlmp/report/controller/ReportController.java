@@ -30,7 +30,7 @@ public class ReportController {
     private final LoanStatSnapshotRepository snapshotRepo;
 
     @GetMapping("/portfolio")
-    @Operation(summary = "Portfolio summary — pre-computed from Kafka events")
+    @Operation(summary = "Portfolio summary — pre-computed from stream events")
     public ResponseEntity<ApiResponse<Map<String, Object>>> portfolio() {
         return ResponseEntity.ok(ApiResponse.ok(Map.of(
             "totalLoans",      snapshotRepo.count(),

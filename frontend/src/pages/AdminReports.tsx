@@ -9,7 +9,7 @@ import { formatCurrency } from "@/lib/format";
 import { LOAN_STATUSES } from "@/types/domain";
 
 export function AdminReportsPage() {
-  // Report data is CQRS-materialized from Kafka events (report-service never
+  // Report data is CQRS-materialized from stream events (report-service never
   // queries the operational databases directly), so it's inherently a few
   // seconds behind the source of truth. There's no mutation here to hang a
   // one-shot invalidation off of — a light poll while this page is open is
@@ -46,7 +46,7 @@ export function AdminReportsPage() {
           <BarChart3 className="size-6 text-brand-600" /> Portfolio Reports
         </h1>
         <p className="mt-1 text-sm text-ink-500">
-          Live, event-driven analytics materialized from the Kafka event stream.
+          Live, event-driven analytics materialized from the Redis event stream.
         </p>
       </div>
 

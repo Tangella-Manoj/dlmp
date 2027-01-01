@@ -65,7 +65,7 @@ public class AuthService {
         log.info("New user registered: id={}, email={}", user.getId(), user.getEmail());
 
         // Outbox: written in the same transaction/DB round-trip as the user
-        // row, published by the scheduled relay — Kafka I/O never sits in
+        // row, published by the scheduled relay — Redis I/O never sits in
         // this request's critical path.
         UserEvent event = UserEvent.of("USER_REGISTERED", user.getId(), user.getEmail(), user.getFirstName(), null);
         outboxRepository.save(outboxRelay.create(event, USER_TOPIC));
